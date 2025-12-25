@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>STEGANOGRAPHY ONLINE</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, sans-serif;
+      background: #ffffff;   /* white background */
+      color: #222;
+      margin: 0;
+      padding: 0;
+    }
+
+    header {
+      background: #87CEFA; /* light blue header */
+      padding: 25px;
+      text-align: center;
+      color: #003366; /* dark blue text */
+      border-bottom: 4px solid #003366; /* dark blue border */
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 2.2rem;
+      font-weight: bold;
+    }
+
+    .container {
+      max-width: 900px;
+      margin: 30px auto;
+      padding: 25px;
+      background: #ffffff;
+      border-radius: 12px;
+      border: 2px solid #003366; /* dark blue border */
+      box-shadow: 0 0 12px rgba(0,0,128,0.2);
+    }
+
+    h2 {
+      color: #003366; /* dark blue accent */
+      margin-top: 0;
+    }
+
+    input, textarea, button {
+      margin: 10px 0;
+      padding: 12px;
+      width: 100%;
+      border-radius: 8px;
+      border: 2px solid #003366; /* dark blue borders */
+      font-size: 1rem;
+    }
+
+    textarea {
+      min-height: 80px;
+      resize: vertical;
+    }
+
+    button {
+      background: #87CEFA; /* light blue buttons */
+      color: #003366;
+      font-weight: bold;
+      cursor: pointer;
+      transition: background 0.3s ease;
+      border: none;
+    }
+
+    button:hover {
+      background: #00BFFF; /* brighter blue on hover */
+      color: #fff;
+    }
+
+    canvas {
+      margin-top: 20px;
+      border: 2px solid #003366; /* dark blue border */
+      border-radius: 8px;
+      max-width: 100%;
+      display: block;
+    }
+
+    .output {
+      margin-top: 20px;
+      padding: 15px;
+      background: #f0f8ff; /* very light blue background */
+      border-radius: 8px;
+      border: 2px solid #003366; /* dark blue border */
+      font-size: 1.1rem;
+      color: #003366;
+    }
+
+    section {
+      margin-bottom: 40px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>STEGOIMAGE STUDIO </h1>
+  </header>
+
+  <div class="container">
+    <section>
+      <h2>Hide Text in Image</h2>
+      <input type="file" id="uploadImage" accept="image/*">
+      <textarea id="secretText" placeholder="Enter secret text here..."></textarea>
+      <button onclick="hideText()">Hide Text</button>
+      <canvas id="canvas"></canvas>
+      <button onclick="downloadImage()">Download Stego Image</button>
+    </section>
+
+    <section>
+      <h2>Extract Text from Image</h2>
+      <input type="file" id="stegoImage" accept="image/*">
+      <button onclick="extractText()">Extract Text</button>
+      <div class="output" id="extractedOutput">Extracted text will appear here...</div>
+    </section>
+  </div>
+
+  <script>
+    let canvas = document.getElementById('canvas');
+    let ctx = canvas.getContext('2d');
+    let img = new Image();
+
+    // Load uploaded image
+    document.getElementById('uploadImage').addEventListener('change', function(e){
+      let reader = new FileReader();
+      reader.onload = function(event){
+        img.onload = function(){
+          canvas.width = img.width;
+          canvas.height = img.height;
+          ctx.drawImage(img, 0, 0);
+        }
+        img.src = event.target.result;
+      }
+      reader.readAsDataURL(e.target.files[0]);
+    });
+
+    // Hide text in image (use only RGB channels)
+    function hideText(){
+      let text = document.getElementById('secretText').value;
+      if(!text){ alert("Enter some text!"); return; }
+
+      let binaryText = "";
+      for(let i=0; i<text.length; i++){
+        binaryText += text.charCodeAt(i).toString(2).padStart(8,'0');
+      }
+      binaryText += "11111111"; // delimiter
+
+      let imageData = ctx.getImageData(0,0,canvas.width,canvas.height);
+      let data = imageData.data;
+      let index = 0;
+
+      for(let i=0; i<data.length; i+=4){ // step through pixels
+        for(let c=0; c<3; c++){ // R,G,B only
+          if(index < binaryText.length){
+            data[i+c] = (data[i+c] & 0xFE) | parseInt(binaryText[index]);
+            index++;
+          }
+        }
+      }
+
+      ctx.putImageData(imageData,0,0);
+      alert("✅ Text hidden in image!");
+    }
+
+    // Download stego image
+    function downloadImage(){
+      if(canvas.width === 0 || canvas.height === 0){
+        alert("No image loaded!");
+        return;
+      }
+      canvas.toBlob(function(blob){
+        let link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = "stego_image.png";
+        link.click();
+        URL.revokeObjectURL(link.href);
+      }, "image/png");
+    }
+
+    // Extract text (read only RGB channels)
+    function extractText(){
+      let fileInput = document.getElementById('stegoImage');
+      if(fileInput.files.length === 0){ alert("Upload a stego image!"); return; }
+
+      let reader = new FileReader();
+      reader.onload = function(event){
+        let extractImg = new Image();
+        extractImg.onload = function(){
+          let tempCanvas = document.createElement('canvas');
+          let tempCtx = tempCanvas.getContext('2d');
+          tempCanvas.width = extractImg.width;
+          tempCanvas.height = extractImg.height;
+          tempCtx.drawImage(extractImg,0,0);
+
+          let imageData = tempCtx.getImageData(0,0,tempCanvas.width,tempCanvas.height);
+          let data = imageData.data;
+          let binaryText = "";
+          let text = "";
+
+          for(let i=0; i<data.length; i+=4){
+            for(let c=0; c<3; c++){
+              binaryText += (data[i+c] & 1);
+              if(binaryText.length >= 8){
+                let byte = binaryText.substr(0,8);
+                binaryText = binaryText.slice(8);
+                if(byte === "11111111"){
+                  document.getElementById('extractedOutput').innerText = "Extracted Text: " + text;
+                  return;
+                }
+                text += String.fromCharCode(parseInt(byte,2));
+              }
+            }
+          }
+          document.getElementById('extractedOutput').innerText = "Extracted Text: " + text;
+        }
+        extractImg.src = event.target.result;
+      }
+      reader.readAsDataURL(fileInput.files[0]);
+    }
+  </script>
+</body>
+</html>
